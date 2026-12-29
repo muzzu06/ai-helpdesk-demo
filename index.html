@@ -18,6 +18,41 @@
 
 <section class="metrics" id="metrics" aria-label="Helpdesk metrics"></section>
 
+<section class="panel integrations-panel" aria-label="Integrations">
+  <div class="panel-head"><h2>🔌 Integrations <span class="muted">(mock — sits on top of your existing ITSM)</span></h2><span class="pill green" id="integrationSummary"></span></div>
+  <div id="integrationCards" class="integration-cards"></div>
+  <div class="integration-grid">
+    <div>
+      <h3>Webhook event simulator</h3>
+      <p class="muted">Simulate an inbound event from a connected system. ResolveAI receives it, AI-triages, and writes back.</p>
+      <div class="webhook-controls">
+        <select id="webhookSystem" aria-label="Webhook system"></select>
+        <select id="webhookEvent" aria-label="Webhook event">
+          <option value="ticket.created">ticket.created</option>
+          <option value="ticket.updated">ticket.updated</option>
+          <option value="ticket.comment">ticket.comment</option>
+          <option value="ticket.resolved">ticket.resolved</option>
+        </select>
+        <button id="fireWebhookBtn" class="btn primary">Fire webhook →</button>
+      </div>
+      <pre id="webhookPayload" class="payload">Select a system and fire a webhook to see the JSON payload…</pre>
+    </div>
+    <div>
+      <h3>Sync log</h3>
+      <div id="syncLog" class="sync-log" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="architecture">
+    <h3>Architecture — how it works in production</h3>
+    <div class="arch-flow">
+      <span>ServiceNow / Zendesk / Jira / Freshdesk / ConnectWise</span><b>→ webhook / API poll →</b>
+      <span>ResolveAI AI layer<br><small>classify · priority · KB · draft · escalation</small></span><b>→ human approves →</b>
+      <span>Write-back<br><small>internal note · tags · priority · assignment · reply</small></span>
+    </div>
+    <p class="muted">Per-client OAuth/API keys, webhook receiver + queue, field mapping (priority/status/assignment groups), two-way status/SLA sync, full audit log. Zendesk/Freshdesk first for pilots (REST + webhooks); ServiceNow via Table API + Flow Designer with admin approval.</p>
+  </div>
+</section>
+
 <main class="layout">
   <!-- Queue -->
   <aside class="panel queue-panel">

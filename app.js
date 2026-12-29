@@ -123,19 +123,107 @@ function seedTickets(now){
     ["INC-1036","Laptop is slow and freezing","My laptop is slow, apps keep not responding and it takes forever to start. Task Manager shows high CPU.","Kavya Reddy","chat",1,now-26*h],
     ["INC-1035","Software install request for next week","Please install the approved PDF editor on my laptop when you get time. No rush, next week is fine.","Vikram Rao","email",1,now-30*h]
   ];
-  return raw.map(([id,subject,description,requester,channel,affectedUsers,createdAt])=>
-    triage({id,subject,description,requester,channel,affectedUsers,createdAt,
-      thread:[{from:"customer",text:description,at:createdAt}]}));
+  const sources=["servicenow","zendesk","jira","freshdesk","connectwise","servicenow","zendesk",null];
+  return raw.map(([id,subject,description,requester,channel,affectedUsers,createdAt],i)=>{
+    const src=sources[i%sources.length];
+    return triage({id,subject,description,requester,channel,affectedUsers,createdAt,
+      sourceSystem:src,externalId:src?externalIdFor(src,{id}):null,
+      thread:[{from:"customer",text:description,at:createdAt}]});
+  });
+}
+
+
+/* ---------------- Integrations (mock) ----------------
+   ResolveAI sits ON TOP of an existing ITSM: inbound webhooks/API poll,
+   AI triage, human approval, then write-back of note/tags/priority/assignment.
+   All calls here are simulated — no network, no credentials. */
+const INTEGRATIONS={
+  servicenow:{name:"ServiceNow",short:"SNOW",ticketLabel:"Incident",idPrefix:"INC",color:"#62d84e",
+    auth:"OAuth 2.0 / Table API",inbound:"Business Rule / Flow Designer webhook",
+    priorityMap:{P1:"1 - Critical",P2:"2 - High",P3:"3 - Moderate",P4:"4 - Low"},
+    statusMap:{"New":"New","Triaged":"In Progress","Waiting on user":"On Hold","Escalated":"In Progress","Resolved":"Resolved"}},
+  zendesk:{name:"Zendesk",short:"ZD",ticketLabel:"Ticket",idPrefix:"#",color:"#03363d",
+    auth:"OAuth / API token (REST)",inbound:"Trigger + webhook target",
+    priorityMap:{P1:"urgent",P2:"high",P3:"normal",P4:"low"},
+    statusMap:{"New":"new","Triaged":"open","Waiting on user":"pending","Escalated":"open","Resolved":"solved"}},
+  jira:{name:"Jira Service Management",short:"JSM",ticketLabel:"Issue",idPrefix:"IT-",color:"#2684ff",
+    auth:"OAuth 2.0 (3LO) / API token",inbound:"Automation rule webhook",
+    priorityMap:{P1:"Highest",P2:"High",P3:"Medium",P4:"Low"},
+    statusMap:{"New":"To Do","Triaged":"In Progress","Waiting on user":"Waiting for customer","Escalated":"In Progress","Resolved":"Done"}},
+  freshdesk:{name:"Freshdesk",short:"FD",ticketLabel:"Ticket",idPrefix:"#FD-",color:"#25c16f",
+    auth:"API key (REST)",inbound:"Automation webhook",
+    priorityMap:{P1:"4 - Urgent",P2:"3 - High",P3:"2 - Medium",P4:"1 - Low"},
+    statusMap:{"New":"Open","Triaged":"Open","Waiting on user":"Pending","Escalated":"Open","Resolved":"Resolved"}},
+  connectwise:{name:"ConnectWise Manage",short:"CW",ticketLabel:"Service Ticket",idPrefix:"#CW-",color:"#00a3e0",
+    auth:"API member keys",inbound:"Callback / webhook",
+    priorityMap:{P1:"Priority 1 - Critical",P2:"Priority 2 - High",P3:"Priority 3 - Normal",P4:"Priority 4 - Low"},
+    statusMap:{"New":"New","Triaged":"In Progress","Waiting on user":"Waiting on Client","Escalated":"Escalated","Resolved":"Closed"}}
+};
+function externalIdFor(system,ticket){
+  const cfg=INTEGRATIONS[system];if(!cfg)return null;
+  const n=Number(String(ticket.id).split("-")[1])||1000;
+  if(system==="servicenow")return "INC"+String(n).padStart(7,"0");
+  if(system==="zendesk")return "#"+(48000+n);
+  if(system==="jira")return "IT-"+n;
+  if(system==="freshdesk")return "#FD-"+(12000+n);
+  return "#CW-"+(90000+n);
+}
+function aiTags(ticket){
+  const c=ticket.classification;
+  return ["resolveai","ai-triaged",c.intent,c.category.toLowerCase().replace(/[^a-z]+/g,"-"),
+    c.priority.toLowerCase(),ticket.escalation.escalate?"escalate":"l1-handle"];
+}
+function syncPayload(ticket,system,action){
+  const cfg=INTEGRATIONS[system];const c=ticket.classification;
+  const base={system:cfg.name,external_id:ticket.externalId||externalIdFor(system,ticket),
+    resolveai_id:ticket.id,action:action||"push_ai_triage"};
+  if(action==="push_note")return {...base,internal_note:
+    "[ResolveAI] "+c.label+" · "+c.priority+" (impact "+c.impact+" × urgency "+c.urgency+
+    ", confidence "+Math.round(c.confidence*100)+"%). KB: "+ticket.kb.title+
+    (ticket.escalation.escalate?". Escalate → "+ticket.escalation.targetTeam:"")};
+  if(action==="push_tags_priority")return {...base,tags:aiTags(ticket),
+    priority:cfg.priorityMap[c.priority],category:c.category};
+  if(action==="push_assignment")return {...base,
+    assignment_group:ticket.escalation.escalate?ticket.escalation.targetTeam:"Service Desk L1",
+    status:cfg.statusMap[ticket.status]||ticket.status};
+  if(action==="push_reply")return {...base,public_reply:ticket.draft,status:cfg.statusMap["Waiting on user"]};
+  return {...base,internal_note:syncPayload(ticket,system,"push_note").internal_note,
+    tags:aiTags(ticket),priority:cfg.priorityMap[c.priority],
+    assignment_group:ticket.escalation.escalate?ticket.escalation.targetTeam:"Service Desk L1",
+    status:cfg.statusMap[ticket.status]||ticket.status};
+}
+const WEBHOOK_SAMPLES=[
+  {subject:"VPN keeps disconnecting for remote user",description:"VPN drops every few minutes, user blocked from shared drives.",requester:"Meera Joshi"},
+  {subject:"Outlook not receiving email",description:"Outlook disconnected since morning, webmail works.",requester:"Arjun Patel"},
+  {subject:"Suspicious email clicked",description:"User clicked a link in a suspicious email, possible phishing.",requester:"Nina George"},
+  {subject:"Printer jobs stuck in queue",description:"Printer paper jam cleared but print queue still stuck.",requester:"Omar Farouk"}
+];
+function webhookEvent(system,eventType,seq){
+  const cfg=INTEGRATIONS[system];const sample=WEBHOOK_SAMPLES[(seq||0)%WEBHOOK_SAMPLES.length];
+  const fake={id:"INC-"+(2000+(seq||0))};
+  return {event:eventType,system:cfg.name,received_at:new Date().toISOString(),
+    external_id:externalIdFor(system,fake),
+    ticket:{subject:sample.subject,description:sample.description,requester:sample.requester,
+      channel:system==="zendesk"||system==="freshdesk"?"email":"chat",affectedUsers:1}};
 }
 
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={classify,slaRisk,escalation,draftReply,triage,metrics,seedTickets,KB,RULES,SLA_TARGETS};
+  module.exports={classify,slaRisk,escalation,draftReply,triage,metrics,seedTickets,KB,RULES,SLA_TARGETS,INTEGRATIONS,externalIdFor,aiTags,syncPayload,webhookEvent};
 }
 
 /* ---------------- Browser UI ---------------- */
 if(typeof document!=="undefined"){
-  const KEY="resolveai-helpdesk-demo-v1";
-  let tickets,selectedId,activeChannel="whatsapp";
+  const KEY="resolveai-helpdesk-demo-v2",IKEY="resolveai-integrations-v1";
+  let tickets,selectedId,activeChannel="whatsapp",webhookSeq=0;
+  let integrations={servicenow:true,zendesk:true,jira:false,freshdesk:false,connectwise:false};
+  let syncLog=[];
+  try{const saved=JSON.parse(localStorage.getItem(IKEY)||"null");
+    if(saved){integrations=saved.integrations||integrations;syncLog=saved.syncLog||[];}}catch(e){}
+  function saveIntegrations(){try{localStorage.setItem(IKEY,JSON.stringify({integrations,syncLog:syncLog.slice(0,40)}));}catch(e){}}
+  function logSync(system,action,detail){
+    syncLog.unshift({at:Date.now(),system,action,detail});
+    syncLog=syncLog.slice(0,40);saveIntegrations();renderSyncLog();
+  }
   const $=id=>document.getElementById(id);
   const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const chanLabel={whatsapp:"WhatsApp",email:"Email",chat:"Web chat",phone:"Phone"};
@@ -149,6 +237,46 @@ if(typeof document!=="undefined"){
   function slaBadge(t){const s=slaRisk(t.classification.priority,t.createdAt);
     return '<span class="sla '+s.risk+'">SLA '+(s.remainingH<0?"breached "+Math.abs(s.remainingH)+"h ago":s.remainingH+"h left")+"</span>";}
 
+  function sourceBadge(t){
+    if(!t.sourceSystem)return '<span class="badge src-badge">ResolveAI</span>';
+    const cfg=INTEGRATIONS[t.sourceSystem];
+    return '<span class="badge src-badge" title="'+cfg.name+' '+cfg.ticketLabel+'">'+cfg.short+" "+escHtml(t.externalId||externalIdFor(t.sourceSystem,t))+"</span>";
+  }
+  function renderIntegrations(){
+    const connected=Object.values(integrations).filter(Boolean).length;
+    $("integrationSummary").textContent=connected+" of 5 connected (mock)";
+    $("integrationCards").innerHTML=Object.entries(INTEGRATIONS).map(([key,cfg])=>
+      '<div class="integration-card'+(integrations[key]?" on":"")+'">'+
+      '<div class="row"><span class="int-logo" style="background:'+cfg.color+'">'+cfg.short+"</span>"+
+      '<b>'+cfg.name+'</b><span class="spacer"></span>'+
+      '<span class="pill '+(integrations[key]?"green":"")+'">'+(integrations[key]?"● Connected":"○ Not connected")+"</span></div>"+
+      '<p class="muted">'+cfg.ticketLabel+"s · "+cfg.auth+"<br>Inbound: "+cfg.inbound+"</p>"+
+      '<button class="btn small '+(integrations[key]?"ghost":"primary")+'" data-int="'+key+'">'+
+      (integrations[key]?"Disconnect":"Connect (mock)")+"</button></div>").join("");
+    document.querySelectorAll("[data-int]").forEach(b=>b.onclick=()=>{
+      const key=b.dataset.int;integrations[key]=!integrations[key];saveIntegrations();
+      logSync(key,integrations[key]?"connected":"disconnected",
+        INTEGRATIONS[key].name+(integrations[key]?" connected via "+INTEGRATIONS[key].auth+" (mock, no credentials)":" disconnected"));
+      renderIntegrations();renderDetail();
+      toast(INTEGRATIONS[key].name+(integrations[key]?" connected (mock)":" disconnected"));
+    });
+    $("webhookSystem").innerHTML=Object.entries(INTEGRATIONS)
+      .map(([k,c])=>'<option value="'+k+'"'+(integrations[k]?"":" disabled")+">"+c.name+(integrations[k]?"":" (connect first)")+"</option>").join("");
+  }
+  function renderSyncLog(){
+    const el=$("syncLog");if(!el)return;
+    el.innerHTML=syncLog.length?syncLog.map(e=>
+      '<div class="sync-entry"><span class="badge src-badge">'+INTEGRATIONS[e.system].short+"</span> "+
+      '<b>'+escHtml(e.action)+'</b> <span class="muted">'+ageLabel(e.at)+'</span><br>'+escHtml(e.detail)+'</div>').join("")
+      :'<div class="empty">No sync activity yet. Connect a system, push AI triage from a ticket, or fire a webhook.</div>';
+  }
+  function pushToSystem(t,system,action){
+    const payload=syncPayload(t,system,action);
+    if(!t.sourceSystem){t.sourceSystem=system;t.externalId=payload.external_id;}
+    logSync(system,action,t.id+" → "+payload.external_id+" · "+JSON.stringify(payload).slice(0,140)+"…");
+    t.thread.push({from:"system",text:"Synced to "+INTEGRATIONS[system].name+" "+payload.external_id+" ("+action.replaceAll("_"," ")+", mock).",at:Date.now()});
+    save();render();toast("Pushed to "+INTEGRATIONS[system].name+" "+payload.external_id+" (mock)");
+  }
   function renderMetrics(){
     const m=metrics(tickets);
     $("metrics").innerHTML=[
@@ -170,7 +298,7 @@ if(typeof document!=="undefined"){
       '<button class="ticket-card'+(t.id===selectedId?" selected":"")+'" data-id="'+t.id+'">'+
       '<div class="row"><span class="badge '+t.classification.priority+'">'+t.classification.priority+"</span>"+
       '<span class="badge chan-badge">'+chanLabel[t.channel]+"</span>"+
-      '<span class="badge status-badge">'+escHtml(t.status)+"</span><span class=\"spacer\"></span>"+slaBadge(t)+"</div>"+
+      '<span class="badge status-badge">'+escHtml(t.status)+"</span>"+sourceBadge(t)+'<span class="spacer"></span>'+slaBadge(t)+"</div>"+
       "<h3>"+escHtml(t.subject)+"</h3><p>"+t.id+" · "+escHtml(t.requester)+" · "+ageLabel(t.createdAt)+" · "+escHtml(t.classification.label)+"</p></button>"
     ).join(""):'<div class="empty">No tickets match. Try clearing search/filters.</div>';
     document.querySelectorAll(".ticket-card").forEach(c=>c.onclick=()=>{selectedId=c.dataset.id;render();});
@@ -181,7 +309,7 @@ if(typeof document!=="undefined"){
     selectedId=t.id;const c=t.classification,s=slaRisk(c.priority,t.createdAt);
     $("detailPanel").innerHTML=
       '<div class="row"><span class="badge '+c.priority+'">'+c.priority+'</span><span class="badge chan-badge">'+chanLabel[t.channel]+'</span>'+
-      '<span class="badge status-badge">'+escHtml(t.status)+'</span><span class="spacer"></span>'+slaBadge(t)+"</div>"+
+      '<span class="badge status-badge">'+escHtml(t.status)+'</span>'+sourceBadge(t)+'<span class="spacer"></span>'+slaBadge(t)+"</div>"+
       "<h2>"+escHtml(t.subject)+"</h2>"+
       '<p class="muted">'+t.id+" · "+escHtml(t.requester)+" · "+t.affectedUsers+" user(s) affected · "+ageLabel(t.createdAt)+"</p>"+
       '<div class="ai-box"><h3>🤖 AI triage <span class="muted">(rule-based, auditable)</span></h3><div class="ai-grid">'+
@@ -197,6 +325,21 @@ if(typeof document!=="undefined"){
       '<div class="thread">'+t.thread.map(m=>'<div class="msg '+m.from+'"><small>'+(m.from==="customer"?escHtml(t.requester):m.from==="agent"?"IT Service Desk (human-approved)":"System")+" · "+chanLabel[t.channel]+" · "+ageLabel(m.at)+"</small>"+escHtml(m.text)+"</div>").join("")+"</div>"+
       '<div class="draft-label">AI draft reply — edit, then approve &amp; send</div>'+
       '<textarea id="draftBox" rows="7">'+escHtml(t.draft)+"</textarea>"+
+      '<div class="sync-box"><h3>🔌 Sync to existing ITSM (mock)</h3>'+
+      (t.sourceSystem&&integrations[t.sourceSystem]
+        ? '<p class="muted">Source: '+INTEGRATIONS[t.sourceSystem].name+" "+escHtml(t.externalId)+
+          " · Priority maps to <b>"+INTEGRATIONS[t.sourceSystem].priorityMap[c.priority]+"</b>"+
+          " · Status maps to <b>"+INTEGRATIONS[t.sourceSystem].statusMap[t.status]+"</b></p>"+
+          '<div class="actions">'+
+          '<button class="btn small" data-push="push_note">Push AI note</button>'+
+          '<button class="btn small" data-push="push_tags_priority">Push tags + priority</button>'+
+          '<button class="btn small" data-push="push_assignment">Push assignment</button>'+
+          '<button class="btn small" data-push="push_ai_triage">Push full AI triage</button></div>'
+        : '<p class="muted">'+(t.sourceSystem?INTEGRATIONS[t.sourceSystem].name+" is disconnected — reconnect above to sync.":
+          "Native ResolveAI ticket. Connect a system above, then push it there.")+"</p>"+
+          '<div class="actions">'+Object.keys(INTEGRATIONS).filter(k=>integrations[k])
+            .map(k=>'<button class="btn small" data-push-to="'+k+'">Push to '+INTEGRATIONS[k].name+"</button>").join("")+"</div>")+
+      "</div>"+
       '<div class="actions">'+
       '<button class="btn primary" id="approveBtn">✓ Approve &amp; send via '+chanLabel[t.channel]+"</button>"+
       '<button class="btn" id="escalateBtn">Escalate</button>'+
@@ -206,6 +349,8 @@ if(typeof document!=="undefined"){
       const text=$("draftBox").value.trim();if(!text)return;
       t.thread.push({from:"agent",text,at:Date.now()});
       if(t.status!=="Escalated")t.status="Waiting on user";
+      if(t.sourceSystem&&integrations[t.sourceSystem])
+        logSync(t.sourceSystem,"push_reply",t.id+" → "+t.externalId+" · human-approved reply written back (mock)");
       save();render();toast("Reply sent to "+t.requester+" via "+chanLabel[t.channel]+" ("+t.id+")");
       pushChat("agent","["+t.id+"] "+text);
     };
@@ -216,6 +361,8 @@ if(typeof document!=="undefined"){
       t.thread.push({from:"system",text:"Marked resolved by agent.",at:Date.now()});
       save();render();toast(t.id+" resolved 🎉");};
     $("retriageBtn").onclick=()=>{Object.assign(t,triage({...t}));save();render();toast("AI triage re-run for "+t.id);};
+    document.querySelectorAll("[data-push]").forEach(b=>b.onclick=()=>pushToSystem(t,t.sourceSystem,b.dataset.push));
+    document.querySelectorAll("[data-push-to]").forEach(b=>b.onclick=()=>pushToSystem(t,b.dataset.pushTo,"push_ai_triage"));
   }
   function pushChat(from,text){
     const log=$("chatLog");const d=document.createElement("div");
@@ -225,12 +372,12 @@ if(typeof document!=="undefined"){
   function createTicket(subject,description,requester,channel,affectedUsers){
     const n=1043+tickets.filter(t=>Number(t.id.split("-")[1])>=1043).length;
     const t=triage({id:"INC-"+n,subject,description,requester,channel,
-      affectedUsers:Number(affectedUsers)||1,createdAt:Date.now(),
+      affectedUsers:Number(affectedUsers)||1,createdAt:Date.now(),sourceSystem:null,externalId:null,
       thread:[{from:"customer",text:description,at:Date.now()}]});
     tickets.unshift(t);selectedId=t.id;save();render();
     return t;
   }
-  function render(){renderMetrics();renderQueue();renderDetail();}
+  function render(){renderMetrics();renderQueue();renderDetail();renderIntegrations();renderSyncLog();}
 
   load();selectedId=(tickets[0]||{}).id;render();
   pushChat("system","Hi! Describe your IT issue and I'll create a ticket, triage it with AI, and route it to the right team.");
@@ -264,6 +411,21 @@ if(typeof document!=="undefined"){
     $("modalBackdrop").classList.add("hidden");e.target.reset();
     toast("Ticket "+t.id+" created & AI-triaged ("+t.classification.priority+")");
   };
-  $("resetBtn").onclick=()=>{tickets=seedTickets(Date.now());selectedId=tickets[0].id;save();render();toast("Demo reset to sample tickets.");};
+  $("fireWebhookBtn").onclick=()=>{
+    const system=$("webhookSystem").value,eventType=$("webhookEvent").value;
+    if(!system||!integrations[system]){toast("Connect that system first.");return;}
+    const ev=webhookEvent(system,eventType,webhookSeq++);
+    $("webhookPayload").textContent=JSON.stringify(ev,null,2);
+    if(eventType==="ticket.created"){
+      const t=createTicket(ev.ticket.subject,ev.ticket.description,ev.ticket.requester,ev.ticket.channel,ev.ticket.affectedUsers);
+      t.sourceSystem=system;t.externalId=ev.external_id;save();render();
+      logSync(system,"webhook ticket.created",ev.external_id+" → "+t.id+" · AI triaged "+t.classification.priority+" "+t.classification.label+" · write-back queued");
+      toast("Webhook received: "+INTEGRATIONS[system].name+" "+ev.external_id+" → "+t.id+" AI-triaged");
+    }else{
+      logSync(system,"webhook "+eventType,ev.external_id+" · "+ev.ticket.subject+" (mock, no ticket created)");
+      toast("Webhook "+eventType+" received from "+INTEGRATIONS[system].name+" (mock)");
+    }
+  };
+  $("resetBtn").onclick=()=>{tickets=seedTickets(Date.now());selectedId=tickets[0].id;syncLog=[];save();saveIntegrations();render();toast("Demo reset to sample tickets.");};
   setInterval(renderMetrics,60000);
 }
