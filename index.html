@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ResolveAI Helpdesk — AI L1 Service Desk Demo</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo">R</div><div><h1>ResolveAI Helpdesk</h1><p>AI-assisted L1 service desk · human approves every reply</p></div></div>
+  <div class="top-actions">
+    <span class="live-dot"></span><span class="muted">Demo workspace</span>
+    <button id="resetBtn" class="btn ghost">Reset demo</button>
+    <button id="newTicketBtn" class="btn primary">+ New ticket</button>
+  </div>
+</header>
+
+<section class="metrics" id="metrics" aria-label="Helpdesk metrics"></section>
+
+<main class="layout">
+  <!-- Queue -->
+  <aside class="panel queue-panel">
+    <div class="panel-head"><h2>Ticket queue</h2><span id="queueCount" class="pill"></span></div>
+    <input id="searchInput" type="search" placeholder="Search tickets, users, keywords…" aria-label="Search tickets">
+    <div class="filters">
+      <select id="statusFilter" aria-label="Filter by status">
+        <option value="">All statuses</option><option>New</option><option>Triaged</option>
+        <option>Waiting on user</option><option>Escalated</option><option>Resolved</option>
+      </select>
+      <select id="priorityFilter" aria-label="Filter by priority">
+        <option value="">All priorities</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option>
+      </select>
+      <select id="channelFilter" aria-label="Filter by channel">
+        <option value="">All channels</option><option value="whatsapp">WhatsApp</option>
+        <option value="email">Email</option><option value="chat">Web chat</option><option value="phone">Phone</option>
+      </select>
+    </div>
+    <div id="ticketList" class="ticket-list"></div>
+  </aside>
+
+  <!-- Ticket detail / agent workspace -->
+  <section class="panel detail-panel" id="detailPanel"></section>
+
+  <!-- Customer chat -->
+  <aside class="panel chat-panel">
+    <div class="panel-head"><h2>Customer intake</h2><span class="pill green">WhatsApp / Email / Chat</span></div>
+    <div class="channel-tabs" role="tablist">
+      <button class="chan active" data-channel="whatsapp">WhatsApp</button>
+      <button class="chan" data-channel="email">Email</button>
+      <button class="chan" data-channel="chat">Web chat</button>
+    </div>
+    <div id="chatLog" class="chat-log" aria-live="polite"></div>
+    <div class="quick-prompts">
+      <button data-prompt="VPN keeps disconnecting, I am blocked from work">VPN dropping</button>
+      <button data-prompt="I clicked a link in a suspicious email, might be phishing">Phishing</button>
+      <button data-prompt="No internet for the entire office floor, urgent, nobody can work">Office outage</button>
+      <button data-prompt="Outlook not receiving email since morning">Outlook</button>
+    </div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatName" placeholder="Your name" value="Priya Sharma" aria-label="Your name">
+      <textarea id="chatInput" rows="3" placeholder="Describe your IT issue… e.g. My VPN keeps disconnecting and I can't access shared drives" aria-label="Describe your IT issue"></textarea>
+      <button class="btn primary wide" type="submit">Send &amp; create ticket →</button>
+      <p class="fineprint">AI triages instantly. A human agent reviews before any reply is sent. Never share your password.</p>
+    </form>
+  </aside>
+</main>
+
+<!-- New ticket modal -->
+<div id="modalBackdrop" class="modal-backdrop hidden">
+  <form id="ticketForm" class="modal">
+    <h2>Create ticket</h2>
+    <label>Requester<input name="requester" required value="Priya Sharma"></label>
+    <label>Subject<input name="subject" required placeholder="e.g. Printer jobs stuck in queue"></label>
+    <label>Description<textarea name="description" rows="4" required placeholder="What happened? Error message? Who is affected?"></textarea></label>
+    <div class="form-row">
+      <label>Channel<select name="channel"><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="chat">Web chat</option><option value="phone">Phone</option></select></label>
+      <label>Users affected<input name="affectedUsers" type="number" min="1" value="1"></label>
+    </div>
+    <div class="modal-actions"><button type="button" id="cancelModal" class="btn ghost">Cancel</button>
+    <button class="btn primary" type="submit">Create &amp; AI-triage</button></div>
+  </form>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<footer>ResolveAI Helpdesk demo · Fictional sample data · Rule-based AI triage adapted from the AI Service Desk Agent project · Data saved only in your browser (localStorage)</footer>
+<script src="app.js"></script>
+</body>
+</html>
