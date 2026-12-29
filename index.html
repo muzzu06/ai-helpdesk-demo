@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ResolveAI Helpdesk — AI L1 Service Desk Demo</title>
+<title>ResolveAI Helpdesk — AI L1/L2 Service Desk Demo</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><div class="logo">R</div><div><h1>ResolveAI Helpdesk</h1><p>AI-assisted L1 service desk · human approves every reply</p></div></div>
+  <div class="brand"><div class="logo">R</div><div><h1>ResolveAI Helpdesk</h1><p>AI resolves routine issues conversationally · L1/L2 humans for the rest</p></div></div>
   <div class="top-actions">
     <span class="live-dot"></span><span class="muted">Demo workspace</span>
     <button id="resetBtn" class="btn ghost">Reset demo</button>
@@ -57,11 +57,16 @@
   <!-- Queue -->
   <aside class="panel queue-panel">
     <div class="panel-head"><h2>Ticket queue</h2><span id="queueCount" class="pill"></span></div>
+    <div class="queue-tabs" role="tablist" aria-label="Queue tier">
+      <button class="qtab active" data-tier="all">All</button>
+      <button class="qtab" data-tier="L1">L1 · AI + agents</button>
+      <button class="qtab" data-tier="L2">L2 · specialists</button>
+    </div>
     <input id="searchInput" type="search" placeholder="Search tickets, users, keywords…" aria-label="Search tickets">
     <div class="filters">
       <select id="statusFilter" aria-label="Filter by status">
         <option value="">All statuses</option><option>New</option><option>Triaged</option>
-        <option>Waiting on user</option><option>Escalated</option><option>Resolved</option>
+        <option>AI resolving</option><option>Waiting on user</option><option>Escalated</option><option>Investigating</option><option>Root cause identified</option><option>Fix in progress</option><option>Workaround provided</option><option>Resolved</option>
       </select>
       <select id="priorityFilter" aria-label="Filter by priority">
         <option value="">All priorities</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option>
@@ -96,7 +101,7 @@
       <input id="chatName" placeholder="Your name" value="Priya Sharma" aria-label="Your name">
       <textarea id="chatInput" rows="3" placeholder="Describe your IT issue… e.g. My VPN keeps disconnecting and I can't access shared drives" aria-label="Describe your IT issue"></textarea>
       <button class="btn primary wide" type="submit">Send &amp; create ticket →</button>
-      <p class="fineprint">AI triages instantly. A human agent reviews before any reply is sent. Never share your password.</p>
+      <p class="fineprint">AI will try to solve routine issues with you step by step; humans/L2 step in for security, P1 or low-confidence cases. Never share your password.</p>
     </form>
   </aside>
 </main>

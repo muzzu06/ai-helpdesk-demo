@@ -69,3 +69,24 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 22px}.
 .arch-flow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .arch-flow span{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:11px 13px;font-size:13px;text-align:center}
 .arch-flow b{color:var(--green);font-size:12px}
+
+/* L1/L2 + AI auto-resolution */
+.queue-tabs{display:flex;gap:7px;margin-bottom:12px}
+.qtab{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 4px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px}
+.qtab.active{color:#fff;border-color:var(--accent);background:#1c2f5e}
+.tier-badge{background:#3b2a63;color:#d8b4fe}.ai-badge{background:#123b2c;color:#7ee8bd}
+.msg.ai{background:linear-gradient(160deg,#1a2c56,#14264d);align-self:flex-start;border-bottom-left-radius:4px;border:1px solid #2f4a8a}
+.ai-quick{display:flex;gap:7px;flex-wrap:wrap;align-self:flex-start}
+.ai-quick button{background:#123b2c;border:1px solid #1f6b4d;color:#d7f5e8;border-radius:99px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px}
+.ai-quick button:hover{border-color:var(--green)}
+.ai-auto-box{background:linear-gradient(160deg,#12291f,#10231c);border:1px solid #1f6b4d;border-radius:12px;padding:13px 14px;margin:12px 0;font-size:13.5px;line-height:1.55}
+.ai-auto-box h3{margin:0 0 6px;font-size:14px;color:#7ee8bd}.ai-auto-box p{margin:4px 0}
+.pkg-box{background:#241a3d;border:1px solid #4c3680;border-radius:12px;padding:13px 14px;margin:12px 0;font-size:13px;line-height:1.55}
+.pkg-box h3{margin:0 0 8px;font-size:14px;color:#d8b4fe}.pkg-box ul{margin:4px 0 10px;padding-left:19px}
+.l2-box{background:#101c33;border:1px solid #2f4a8a;border-radius:12px;padding:13px 14px;margin:12px 0;font-size:13.5px}
+.l2-box h3{margin:0 0 10px;font-size:14px;color:#8fc2ff}
+.l2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:8px}
+.l2-grid label,.l2-box>label{display:block;font-size:12px;color:var(--muted)}
+.checklist{background:#0d1628;border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin:10px 0}
+.checklist label{display:flex;gap:9px;align-items:flex-start;padding:5px 0;font-size:13px;line-height:1.45;cursor:pointer}
+.checklist input{width:auto;margin:2px 0 0;accent-color:var(--green)}
